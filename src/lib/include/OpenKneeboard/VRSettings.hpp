@@ -15,6 +15,37 @@
 
 namespace OpenKneeboard {
 
+/** What a view is anchored to in VR.
+ *
+ * `World` is the historical behaviour: a fixed position in the play space
+ * (optionally recentered). The other values attach the view to a tracked
+ * device.
+ */
+enum class VRAttachmentTarget : uint32_t {
+  /** Fixed in the play space; not attached to anything. */
+  World = 0,
+  /** Attached to the headset/HMD. */
+  Headset = 1,
+  /** Attached to the left controller. */
+  LeftController = 2,
+  /** Attached to the right controller. */
+  RightController = 3,
+};
+
+/** How a view that is attached to a device follows that device.
+ *
+ * This only has an effect when `VRAttachmentTarget` is not `World`.
+ */
+enum class VRAttachmentMode : uint32_t {
+  /** Rigidly attached, like a HUD: the view moves and rotates with the
+   * device. */
+  Rigid = 0,
+  /** The view follows the position of the device, but only ever yaws with
+   * the headset - it does not pitch or roll. The yaw anchor point is always
+   * the headset, similar to SteamVR's 'follow' behaviour. */
+  YawFollow = 1,
+};
+
 /** Position and orientation.
  *
  * This is what's stored in the config file, so intended to be

@@ -38,6 +38,7 @@ class SteamVRKneeboard final : private VRKneeboard {
 
  protected:
   std::optional<Pose> GetHMDPose(float);
+  void GetControllerPoses(DevicePoses& devices, float displayTime);
 
  private:
   using Matrix = DirectX::SimpleMath::Matrix;

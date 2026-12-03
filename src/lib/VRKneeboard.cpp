@@ -17,24 +17,73 @@ namespace OpenKneeboard {
 VRKneeboard::Pose VRKneeboard::GetKneeboardPose(
   const VRRenderSettings& vr,
   const SHM::LayerConfig& layer,
-  const Pose& hmdPose) {
+  const DevicePoses& devices) {
+  const auto& hmdPose = devices.mHMD;
   if (!mEyeHeight) {
     mEyeHeight = {hmdPose.mPosition.y};
   }
   const auto& pose = layer.mVR.mPose;
-  this->MaybeRecenter(vr, hmdPose);
-  auto matrix = Matrix::CreateRotationX(pose.mRX)
-    * Matrix::CreateRotationY(pose.mRY) * Matrix::CreateRotationZ(pose.mRZ)
-    * Matrix::CreateTranslation({
-      pose.mX,
-      pose.mEyeY + *mEyeHeight,
-      pose.mZ,
-    })
-    * mRecenter;
+
+  const auto offsetRotation = Quaternion::CreateFromRotationMatrix(
+    Matrix::CreateRotationX(pose.mRX) * Matrix::CreateRotationY(pose.mRY)
+    * Matrix::CreateRotationZ(pose.mRZ));
+  const Vector3 offsetTranslation {pose.mX, pose.mEyeY, pose.mZ};
+
+  const auto worldPose = [this, &vr, &hmdPose, &pose]() {
+    this->MaybeRecenter(vr, hmdPose);
+    auto matrix = Matrix::CreateRotationX(pose.mRX)
+      * Matrix::CreateRotationY(pose.mRY) * Matrix::CreateRotationZ(pose.mRZ)
+      * Matrix::CreateTranslation({
+        pose.mX,
+        pose.mEyeY + *mEyeHeight,
+        pose.mZ,
+      })
+      * mRecenter;
+
+    return Pose {
+      .mPosition = matrix.Translation(),
+      .mOrientation = Quaternion::CreateFromRotationMatrix(matrix),
+    };
+  };
+
+  if (layer.mVR.mAttachmentTarget == VRAttachmentTarget::World) {
+    return worldPose();
+  }
+
+  std::optional<Pose> targetPose;
+  switch (layer.mVR.mAttachmentTarget) {
+    case VRAttachmentTarget::World:
+      break;
+    case VRAttachmentTarget::Headset:
+      targetPose = hmdPose;
+      break;
+    case VRAttachmentTarget::LeftController:
+      targetPose = devices.mLeftController;
+      break;
+    case VRAttachmentTarget::RightController:
+      targetPose = devices.mRightController;
+      break;
+  }
+
+  if (!targetPose) {
+    // The device isn't currently tracked; fall back to the world position so
+    // the view doesn't jump to the origin.
+    return worldPose();
+  }
+
+  // The yaw anchor point is always the headset, even when the position is
+  // anchored to a controller.
+  const auto yawOnly = Quaternion::CreateFromAxisAngle(
+    Vector3::UnitY, hmdPose.mOrientation.ToEuler().y);
+  const auto baseRotation =
+    layer.mVR.mAttachmentMode == VRAttachmentMode::YawFollow
+    ? yawOnly
+    : targetPose->mOrientation;
 
   return {
-    .mPosition = matrix.Translation(),
-    .mOrientation = Quaternion::CreateFromRotationMatrix(matrix),
+    .mPosition =
+      targetPose->mPosition + Vector3::Transform(offsetTranslation, baseRotation),
+    .mOrientation = baseRotation * offsetRotation,
   };
 }
 
@@ -96,7 +145,8 @@ void VRKneeboard::Recenter(const VRRenderSettings& vr, const Pose& hmdPose) {
 std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
   const SHM::Config& config,
   const std::span<const SHM::LayerConfig>& layers,
-  const Pose& hmdPose) {
+  const DevicePoses& devices) {
+  const auto& hmdPose = devices.mHMD;
   if (!mEyeHeight) {
     mEyeHeight = {hmdPose.mPosition.y};
   }
@@ -109,7 +159,7 @@ std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
     }
 
     ret.push_back(
-      Layer {&layerConfig, GetRenderParameters(config, layerConfig, hmdPose)});
+      Layer {&layerConfig, GetRenderParameters(config, layerConfig, devices)});
   }
 
   if (!config.mVR.mEnableGazeInputFocus) {
@@ -149,10 +199,10 @@ std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
 VRKneeboard::RenderParameters VRKneeboard::GetRenderParameters(
   const SHM::Config& config,
   const SHM::LayerConfig& layer,
-  const Pose& hmdPose) {
-  const auto kneeboardPose = this->GetKneeboardPose(config.mVR, layer, hmdPose);
-  const auto isLookingAtKneeboard =
-    this->IsLookingAtKneeboard(config, layer, hmdPose, kneeboardPose);
+  const DevicePoses& devices) {
+  const auto kneeboardPose = this->GetKneeboardPose(config.mVR, layer, devices);
+  const auto isLookingAtKneeboard = this->IsLookingAtKneeboard(
+    config, layer, devices.mHMD, kneeboardPose);
 
   return {
     .mKneeboardPose = kneeboardPose,
