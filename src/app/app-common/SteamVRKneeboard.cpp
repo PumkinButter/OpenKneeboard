@@ -25,6 +25,8 @@
 #include <felly/numeric_cast.hpp>
 
 #include <filesystem>
+#include <algorithm>
+#include <array>
 #include <source_location>
 #include <thread>
 
@@ -222,8 +224,10 @@ void SteamVRKneeboard::Tick() {
     return;
   }
   const auto hmdPose = *maybeHMDPose;
+  DevicePoses devices {.mHMD = hmdPose};
+  this->GetControllerPoses(devices, displayTime);
   const auto vrLayers =
-    this->GetLayers(frame->mConfig, frame->mLayers, hmdPose);
+    this->GetLayers(frame->mConfig, frame->mLayers, devices);
 
   auto ctx = mDXR.mD3D11ImmediateContext.get();
   std::vector<size_t> activeLayers;
@@ -420,7 +424,69 @@ std::optional<SteamVRKneeboard::Pose> SteamVRKneeboard::GetHMDPose(
   };
   sCacheKey = mFrameCounter;
   return sCache;
-}// namespace OpenKneeboard
+}
+
+static std::optional<VRKneeboard::Pose> PoseFromOpenVRMatrix(
+  const vr::HmdMatrix34_t& f) {
+  // clang-format off
+  Matrix m {
+    f.m[0][0], f.m[1][0], f.m[2][0], 0,
+    f.m[0][1], f.m[1][1], f.m[2][1], 0,
+    f.m[0][2], f.m[1][2], f.m[2][2], 0,
+    f.m[0][3], f.m[1][3], f.m[2][3], 1
+  };
+  // clang-format on
+  return VRKneeboard::Pose {
+    .mPosition = m.Translation(),
+    .mOrientation = Quaternion::CreateFromRotationMatrix(m),
+  };
+}
+
+void SteamVRKneeboard::GetControllerPoses(
+  DevicePoses& devices,
+  float displayTime) {
+  if (!mIVRSystem) {
+    return;
+  }
+
+  const auto leftIndex = mIVRSystem->GetTrackedDeviceIndexForControllerRole(
+    vr::TrackedControllerRole_LeftHand);
+  const auto rightIndex = mIVRSystem->GetTrackedDeviceIndexForControllerRole(
+    vr::TrackedControllerRole_RightHand);
+  if (
+    (leftIndex == vr::k_unTrackedDeviceIndexInvalid)
+    && (rightIndex == vr::k_unTrackedDeviceIndexInvalid)) {
+    return;
+  }
+
+  uint32_t count = 1;
+  if (leftIndex != vr::k_unTrackedDeviceIndexInvalid) {
+    count = std::max(count, leftIndex + 1);
+  }
+  if (rightIndex != vr::k_unTrackedDeviceIndexInvalid) {
+    count = std::max(count, rightIndex + 1);
+  }
+  count = std::min<uint32_t>(count, vr::k_unMaxTrackedDeviceCount);
+
+  std::array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> poses {};
+  mIVRSystem->GetDeviceToAbsoluteTrackingPose(
+    vr::TrackingUniverseStanding, displayTime, poses.data(), count);
+
+  const auto getPose = [&poses](uint32_t index) -> std::optional<Pose> {
+    const auto& pose = poses.at(index);
+    if (!(pose.bDeviceIsConnected && pose.bPoseIsValid)) {
+      return {};
+    }
+    return PoseFromOpenVRMatrix(pose.mDeviceToAbsoluteTracking);
+  };
+
+  if (leftIndex != vr::k_unTrackedDeviceIndexInvalid) {
+    devices.mLeftController = getPose(leftIndex);
+  }
+  if (rightIndex != vr::k_unTrackedDeviceIndexInvalid) {
+    devices.mRightController = getPose(rightIndex);
+  }
+}
 
 static bool IsSteamVRRunning() {
   static bool sIsRunning = false;

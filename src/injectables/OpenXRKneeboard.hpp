@@ -63,6 +63,7 @@ class OpenXRKneeboard : public VRKneeboard {
  private:
   std::shared_ptr<OpenXRNext> mOpenXR;
   XrInstance mXRInstance;
+  XrSession mXRSession;
 
   uint32_t mMaxLayerCount {};
 
@@ -75,12 +76,29 @@ class OpenXRKneeboard : public VRKneeboard {
   XrSpace mLocalSpace = nullptr;
   XrSpace mViewSpace = nullptr;
 
+  struct ControllerTracking {
+    XrActionSet mActionSet {nullptr};
+    XrAction mLeftAction {nullptr};
+    XrAction mRightAction {nullptr};
+    XrSpace mLeftSpace {nullptr};
+    XrSpace mRightSpace {nullptr};
+    bool mInitialized {false};
+    bool mFailed {false};
+  };
+  ControllerTracking mControllers;
+
   bool mIsVarjoRuntime {false};
 
   uint64_t mSpriteAtlasCacheKey {};
   std::optional<SpriteAtlas> mSpriteAtlas;
 
   Pose GetHMDPose(XrTime displayTime);
+  DevicePoses GetDevicePoses(XrTime displayTime);
+  bool InitializeControllerTracking(XrSession session);
+  void ReleaseControllerTracking();
+  std::optional<Pose> LocateControllerPose(
+    XrSpace space,
+    XrTime displayTime);
   static XrPosef GetXrPosef(const Pose& pose);
   [[nodiscard]]
   bool IsUpscalingEnabled(const SHM::Config& config) const noexcept {

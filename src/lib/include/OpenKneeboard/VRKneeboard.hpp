@@ -25,6 +25,15 @@ class VRKneeboard {
     Quaternion mOrientation {};
   };
 
+  /** Poses of the tracked devices that views can be attached to, all in the
+   * same reference space. Controllers are optional: they're only present if
+   * the runtime reports a valid pose. */
+  struct DevicePoses {
+    Pose mHMD;
+    std::optional<Pose> mLeftController;
+    std::optional<Pose> mRightController;
+  };
+
   struct RenderParameters {
     Pose mKneeboardPose;
     Vector2 mKneeboardSize;
@@ -41,13 +50,13 @@ class VRKneeboard {
   std::vector<Layer> GetLayers(
     const SHM::Config&,
     const std::span<const SHM::LayerConfig>&,
-    const Pose& hmdPose);
+    const DevicePoses& devices);
 
  private:
   RenderParameters GetRenderParameters(
     const SHM::Config&,
     const SHM::LayerConfig&,
-    const Pose& hmdPose);
+    const DevicePoses& devices);
 
   struct Sizes {
     Vector2 mNormalSize;
@@ -62,7 +71,7 @@ class VRKneeboard {
   Pose GetKneeboardPose(
     const VRRenderSettings& vr,
     const SHM::LayerConfig&,
-    const Pose& hmdPose);
+    const DevicePoses& devices);
 
   Vector2 GetKneeboardSize(
     const SHM::Config& config,

@@ -71,6 +71,8 @@ std::optional<SHM::VRLayer> ViewVRSettings::Resolve(
     return SHM::VRLayer {
       .mPose = config.mPose,
       .mPhysicalSize = size,
+      .mAttachmentTarget = config.mAttachmentTarget,
+      .mAttachmentMode = config.mAttachmentMode,
       .mEnableGazeZoom = config.mEnableGazeZoom,
       .mZoomScale = config.mZoomScale,
       .mGazeTargetScale = config.mGazeTargetScale,
@@ -128,10 +130,28 @@ NLOHMANN_JSON_SERIALIZE_ENUM(
     {ViewDisplayArea::ContentOnly, "ContentOnly"},
   })
 
+NLOHMANN_JSON_SERIALIZE_ENUM(
+  VRAttachmentTarget,
+  {
+    {VRAttachmentTarget::World, "World"},
+    {VRAttachmentTarget::Headset, "Headset"},
+    {VRAttachmentTarget::LeftController, "LeftController"},
+    {VRAttachmentTarget::RightController, "RightController"},
+  })
+
+NLOHMANN_JSON_SERIALIZE_ENUM(
+  VRAttachmentMode,
+  {
+    {VRAttachmentMode::Rigid, "Rigid"},
+    {VRAttachmentMode::YawFollow, "YawFollow"},
+  })
+
 OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   IndependentViewVRSettings,
   mPose,
   mMaximumPhysicalSize,
+  mAttachmentTarget,
+  mAttachmentMode,
   mEnableGazeZoom,
   mZoomScale,
   mGazeTargetScale,
