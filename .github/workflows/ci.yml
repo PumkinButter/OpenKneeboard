@@ -114,7 +114,7 @@ jobs:
           Add-Content $Env:GITHUB_OUTPUT "VERSION=${version}"
           echo "::endgroup::"
       - name: Attach debug symbols
-        if: ${{ matrix.config != 'Debug' && github.repository == 'OpenKneeboard/OpenKneeboard' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
+        if: ${{ matrix.config != 'Debug' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
         uses: actions/upload-artifact@v7
         with:
           name: OpenKneeboard-GHA${{github.run_number}}-DebugSymbols
@@ -129,7 +129,7 @@ jobs:
             --output "${{github.workspace}}/build/out/${{matrix.config}}/installer-generator"
       - name: Attach bundle
         # WARNING: REVIEW THE LICENSE (ESPECIALLY SECTION 3) BEFORE UPLOADING BINARIES
-        if: ${{ matrix.config != 'Debug' && github.repository == 'OpenKneeboard/OpenKneeboard' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
+        if: ${{ matrix.config != 'Debug' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
         uses: actions/upload-artifact@v7
         with:
           name: OpenKneeboard-GHA${{github.run_number}}
@@ -156,7 +156,7 @@ jobs:
           Add-Content $env:GITHUB_OUTPUT "installer-name=${InstallerName}"
       - name: Upload unsigned installer
         # WARNING: REVIEW THE LICENSE (ESPECIALLY SECTION 3) BEFORE UPLOADING BINARIES
-        if: ${{ matrix.config != 'Debug' && github.repository == 'OpenKneeboard/OpenKneeboard' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
+        if: ${{ matrix.config != 'Debug' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{steps.build-installer.outputs.installer-name}}
