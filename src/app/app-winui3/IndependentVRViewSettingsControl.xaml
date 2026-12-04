@@ -55,6 +55,15 @@
       BorderThickness="1"
       Padding="8"
       Spacing="12">
+      <ComboBox
+        Header="Attach to"
+        SelectedIndex="{x:Bind AnchorIndex, Mode=TwoWay}">
+        <ComboBoxItem Content="World (Recenter origin)" />
+        <ComboBoxItem Content="Headset (HUD / Direct)" />
+        <ComboBoxItem Content="Headset (Yaw follow)" />
+        <ComboBoxItem Content="Left controller (SteamVR)" />
+        <ComboBoxItem Content="Right controller (SteamVR)" />
+      </ComboBox>
       <TextBlock
         Style="{ThemeResource BodyTextBlockStyle}"
         Foreground="{ThemeResource TextFillColorPrimary}"

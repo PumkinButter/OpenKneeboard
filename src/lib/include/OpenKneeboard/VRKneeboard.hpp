@@ -41,13 +41,17 @@ class VRKneeboard {
   std::vector<Layer> GetLayers(
     const SHM::Config&,
     const std::span<const SHM::LayerConfig>&,
-    const Pose& hmdPose);
+    const Pose& hmdPose,
+    const std::optional<Pose>& leftControllerPose = std::nullopt,
+    const std::optional<Pose>& rightControllerPose = std::nullopt);
 
  private:
   RenderParameters GetRenderParameters(
     const SHM::Config&,
     const SHM::LayerConfig&,
-    const Pose& hmdPose);
+    const Pose& hmdPose,
+    const std::optional<Pose>& leftControllerPose,
+    const std::optional<Pose>& rightControllerPose);
 
   struct Sizes {
     Vector2 mNormalSize;
@@ -62,7 +66,9 @@ class VRKneeboard {
   Pose GetKneeboardPose(
     const VRRenderSettings& vr,
     const SHM::LayerConfig&,
-    const Pose& hmdPose);
+    const Pose& hmdPose,
+    const std::optional<Pose>& leftControllerPose,
+    const std::optional<Pose>& rightControllerPose);
 
   Vector2 GetKneeboardSize(
     const SHM::Config& config,

@@ -15,6 +15,14 @@
 
 namespace OpenKneeboard {
 
+enum class VRAnchor : uint8_t {
+  World = 0,
+  HeadsetHUD = 1,
+  HeadsetYaw = 2,
+  LeftController = 3,
+  RightController = 4,
+};
+
 /** Position and orientation.
  *
  * This is what's stored in the config file, so intended to be

@@ -222,8 +222,16 @@ void SteamVRKneeboard::Tick() {
     return;
   }
   const auto hmdPose = *maybeHMDPose;
-  const auto vrLayers =
-    this->GetLayers(frame->mConfig, frame->mLayers, hmdPose);
+  const auto leftControllerPose =
+    this->GetControllerPose(displayTime, vr::TrackedControllerRole_LeftHand);
+  const auto rightControllerPose =
+    this->GetControllerPose(displayTime, vr::TrackedControllerRole_RightHand);
+  const auto vrLayers = this->GetLayers(
+    frame->mConfig,
+    frame->mLayers,
+    hmdPose,
+    leftControllerPose,
+    rightControllerPose);
 
   auto ctx = mDXR.mD3D11ImmediateContext.get();
   std::vector<size_t> activeLayers;
@@ -420,6 +428,37 @@ std::optional<SteamVRKneeboard::Pose> SteamVRKneeboard::GetHMDPose(
   };
   sCacheKey = mFrameCounter;
   return sCache;
+}
+
+std::optional<SteamVRKneeboard::Pose> SteamVRKneeboard::GetControllerPose(
+  float displayTime,
+  vr::ETrackedControllerRole role) {
+  const auto index = mIVRSystem->GetTrackedDeviceIndexForControllerRole(role);
+  if (index == vr::k_unTrackedDeviceIndexInvalid) {
+    return {};
+  }
+
+  std::array<vr::TrackedDevicePose_t, vr::k_unMaxTrackedDeviceCount> poses {};
+  mIVRSystem->GetDeviceToAbsoluteTrackingPose(
+    vr::TrackingUniverseStanding, displayTime, poses.data(), index + 1);
+  const auto& devicePose = poses.at(index);
+  if (!(devicePose.bDeviceIsConnected && devicePose.bPoseIsValid)) {
+    return {};
+  }
+
+  const auto& f = devicePose.mDeviceToAbsoluteTracking.m;
+  // clang-format off
+  Matrix m {
+    f[0][0], f[1][0], f[2][0], 0,
+    f[0][1], f[1][1], f[2][1], 0,
+    f[0][2], f[1][2], f[2][2], 0,
+    f[0][3], f[1][3], f[2][3], 1
+  };
+  // clang-format on
+  return Pose {
+    .mPosition = m.Translation(),
+    .mOrientation = Quaternion::CreateFromRotationMatrix(m),
+  };
 }// namespace OpenKneeboard
 
 static bool IsSteamVRRunning() {

@@ -78,6 +78,8 @@ struct IndependentVRViewSettingsControl
   void NormalOpacity(uint8_t);
   uint8_t GazeOpacity();
   void GazeOpacity(uint8_t);
+  int32_t AnchorIndex();
+  void AnchorIndex(int32_t);
 
  private:
   OpenKneeboard::audited_ptr<OpenKneeboard::KneeboardState> mKneeboard;

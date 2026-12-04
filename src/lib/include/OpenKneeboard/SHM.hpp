@@ -41,6 +41,7 @@ struct VRLayer {
   Geometry2D::Size<float> mPhysicalSize;
 
   bool mEnableGazeZoom {true};
+  VRAnchor mAnchor {VRAnchor::World};
   float mZoomScale = 2.0f;
   GazeTargetScale mGazeTargetScale {};
   VROpacitySettings mOpacity {};

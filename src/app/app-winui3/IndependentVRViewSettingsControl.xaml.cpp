@@ -290,6 +290,19 @@ void IndependentVRViewSettingsControl::NormalOpacity(uint8_t value) {
   this->SetViewConfig(view);
 }
 
+int32_t IndependentVRViewSettingsControl::AnchorIndex() {
+  return static_cast<int32_t>(this->GetViewConfig().mAnchor);
+}
+
+void IndependentVRViewSettingsControl::AnchorIndex(int32_t value) {
+  if (value < 0 || value > 4) {
+    return;
+  }
+  auto view = this->GetViewConfig();
+  view.mAnchor = static_cast<VRAnchor>(value);
+  this->SetViewConfig(view);
+}
+
 uint8_t IndependentVRViewSettingsControl::GazeOpacity() {
   return static_cast<uint8_t>(
     std::lround(this->GetViewConfig().mOpacity.mGaze * 100));

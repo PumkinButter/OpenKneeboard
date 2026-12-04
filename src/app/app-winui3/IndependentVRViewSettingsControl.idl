@@ -27,5 +27,6 @@ namespace OpenKneeboardApp
 
         UInt8 NormalOpacity;
         UInt8 GazeOpacity;
+        Int32 AnchorIndex;
     }
 }

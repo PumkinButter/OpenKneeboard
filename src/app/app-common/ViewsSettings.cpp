@@ -72,6 +72,7 @@ std::optional<SHM::VRLayer> ViewVRSettings::Resolve(
       .mPose = config.mPose,
       .mPhysicalSize = size,
       .mEnableGazeZoom = config.mEnableGazeZoom,
+      .mAnchor = config.mAnchor,
       .mZoomScale = config.mZoomScale,
       .mGazeTargetScale = config.mGazeTargetScale,
       .mOpacity = config.mOpacity,
@@ -128,9 +129,20 @@ NLOHMANN_JSON_SERIALIZE_ENUM(
     {ViewDisplayArea::ContentOnly, "ContentOnly"},
   })
 
+NLOHMANN_JSON_SERIALIZE_ENUM(
+  VRAnchor,
+  {
+    {VRAnchor::World, "World"},
+    {VRAnchor::HeadsetHUD, "HeadsetHUD"},
+    {VRAnchor::HeadsetYaw, "HeadsetYaw"},
+    {VRAnchor::LeftController, "LeftController"},
+    {VRAnchor::RightController, "RightController"},
+  })
+
 OPENKNEEBOARD_DEFINE_SPARSE_JSON(
   IndependentViewVRSettings,
   mPose,
+  mAnchor,
   mMaximumPhysicalSize,
   mEnableGazeZoom,
   mZoomScale,

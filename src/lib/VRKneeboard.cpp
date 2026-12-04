@@ -8,6 +8,7 @@
 #include <OpenKneeboard/SHM/ActiveConsumers.hpp>
 #include <OpenKneeboard/VRKneeboard.hpp>
 
+#include <cmath>
 #include <ranges>
 
 using namespace DirectX::SimpleMath;
@@ -17,20 +18,63 @@ namespace OpenKneeboard {
 VRKneeboard::Pose VRKneeboard::GetKneeboardPose(
   const VRRenderSettings& vr,
   const SHM::LayerConfig& layer,
-  const Pose& hmdPose) {
+  const Pose& hmdPose,
+  const std::optional<Pose>& leftControllerPose,
+  const std::optional<Pose>& rightControllerPose) {
   if (!mEyeHeight) {
     mEyeHeight = {hmdPose.mPosition.y};
   }
   const auto& pose = layer.mVR.mPose;
-  this->MaybeRecenter(vr, hmdPose);
-  auto matrix = Matrix::CreateRotationX(pose.mRX)
-    * Matrix::CreateRotationY(pose.mRY) * Matrix::CreateRotationZ(pose.mRZ)
-    * Matrix::CreateTranslation({
-      pose.mX,
-      pose.mEyeY + *mEyeHeight,
-      pose.mZ,
-    })
-    * mRecenter;
+  const auto localRotation = Matrix::CreateRotationX(pose.mRX)
+    * Matrix::CreateRotationY(pose.mRY) * Matrix::CreateRotationZ(pose.mRZ);
+
+  Matrix matrix;
+  switch (layer.mVR.mAnchor) {
+    case VRAnchor::World: {
+      this->MaybeRecenter(vr, hmdPose);
+      matrix = localRotation
+        * Matrix::CreateTranslation({
+          pose.mX,
+          pose.mEyeY + *mEyeHeight,
+          pose.mZ,
+        })
+        * mRecenter;
+      break;
+    }
+    case VRAnchor::HeadsetHUD: {
+      const auto anchor = Matrix::CreateFromQuaternion(hmdPose.mOrientation)
+        * Matrix::CreateTranslation(hmdPose.mPosition);
+      matrix = localRotation
+        * Matrix::CreateTranslation({pose.mX, pose.mEyeY, pose.mZ}) * anchor;
+      break;
+    }
+    case VRAnchor::HeadsetYaw: {
+      const auto forward =
+        Vector3::Transform(Vector3(0.0f, 0.0f, -1.0f), hmdPose.mOrientation);
+      const float yaw = std::atan2(-forward.x, -forward.z);
+      const auto anchor =
+        Matrix::CreateRotationY(yaw) * Matrix::CreateTranslation(hmdPose.mPosition);
+      matrix = localRotation
+        * Matrix::CreateTranslation({pose.mX, pose.mEyeY, pose.mZ}) * anchor;
+      break;
+    }
+    case VRAnchor::LeftController: {
+      const auto& c = *leftControllerPose;
+      const auto anchor = Matrix::CreateFromQuaternion(c.mOrientation)
+        * Matrix::CreateTranslation(c.mPosition);
+      matrix = localRotation
+        * Matrix::CreateTranslation({pose.mX, pose.mEyeY, pose.mZ}) * anchor;
+      break;
+    }
+    case VRAnchor::RightController: {
+      const auto& c = *rightControllerPose;
+      const auto anchor = Matrix::CreateFromQuaternion(c.mOrientation)
+        * Matrix::CreateTranslation(c.mPosition);
+      matrix = localRotation
+        * Matrix::CreateTranslation({pose.mX, pose.mEyeY, pose.mZ}) * anchor;
+      break;
+    }
+  }
 
   return {
     .mPosition = matrix.Translation(),
@@ -96,7 +140,9 @@ void VRKneeboard::Recenter(const VRRenderSettings& vr, const Pose& hmdPose) {
 std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
   const SHM::Config& config,
   const std::span<const SHM::LayerConfig>& layers,
-  const Pose& hmdPose) {
+  const Pose& hmdPose,
+  const std::optional<Pose>& leftControllerPose,
+  const std::optional<Pose>& rightControllerPose) {
   if (!mEyeHeight) {
     mEyeHeight = {hmdPose.mPosition.y};
   }
@@ -107,9 +153,21 @@ std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
     if (!layerConfig.mVREnabled) {
       continue;
     }
+    if (
+      layerConfig.mVR.mAnchor == VRAnchor::LeftController
+      && !leftControllerPose) {
+      continue;
+    }
+    if (
+      layerConfig.mVR.mAnchor == VRAnchor::RightController
+      && !rightControllerPose) {
+      continue;
+    }
 
-    ret.push_back(
-      Layer {&layerConfig, GetRenderParameters(config, layerConfig, hmdPose)});
+    ret.push_back(Layer {
+      &layerConfig,
+      GetRenderParameters(
+        config, layerConfig, hmdPose, leftControllerPose, rightControllerPose)});
   }
 
   if (!config.mVR.mEnableGazeInputFocus) {
@@ -149,8 +207,11 @@ std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
 VRKneeboard::RenderParameters VRKneeboard::GetRenderParameters(
   const SHM::Config& config,
   const SHM::LayerConfig& layer,
-  const Pose& hmdPose) {
-  const auto kneeboardPose = this->GetKneeboardPose(config.mVR, layer, hmdPose);
+  const Pose& hmdPose,
+  const std::optional<Pose>& leftControllerPose,
+  const std::optional<Pose>& rightControllerPose) {
+  const auto kneeboardPose = this->GetKneeboardPose(
+    config.mVR, layer, hmdPose, leftControllerPose, rightControllerPose);
   const auto isLookingAtKneeboard =
     this->IsLookingAtKneeboard(config, layer, hmdPose, kneeboardPose);
 
