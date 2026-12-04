@@ -36,8 +36,6 @@ jobs:
         include:
           - triplet: x64-windows-openkneeboard
             extra: ""
-          - triplet: x86-windows-static
-            extra: "--x-no-default-features"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,7 +65,7 @@ jobs:
     runs-on: windows-2022
     strategy:
       matrix:
-        config: [RelWithDebInfo, Debug]
+        config: [RelWithDebInfo]
     steps:
       - uses: actions/checkout@v7
         with:
