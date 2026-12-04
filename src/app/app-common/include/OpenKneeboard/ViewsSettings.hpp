@@ -41,6 +41,9 @@ struct IndependentViewVRSettings {
   VRAnchor mAnchor {VRAnchor::World};
   Geometry2D::Size<float> mMaximumPhysicalSize {0.15f, 0.25f};
 
+  VRAttachmentTarget mAttachmentTarget {VRAttachmentTarget::World};
+  VRAttachmentMode mAttachmentMode {VRAttachmentMode::Rigid};
+
   bool mEnableGazeZoom {true};
   float mZoomScale = 2.0f;
   GazeTargetScale mGazeTargetScale {};

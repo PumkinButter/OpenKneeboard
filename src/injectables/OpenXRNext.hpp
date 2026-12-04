@@ -26,6 +26,7 @@
 #include <utility>
 
 #define OPENKNEEBOARD_HOOKED_OPENXR_FUNCS(CORE_FN, EXT_FN) \
+  CORE_FN(xrBeginSession) \
   CORE_FN(xrCreateSession) \
   CORE_FN(xrDestroySession) \
   CORE_FN(xrDestroyInstance) \
@@ -36,17 +37,27 @@
 #define OPENKNEEBOARD_NEXT_OPENXR_FUNCS(CORE_FN, EXT_FN) \
   OPENKNEEBOARD_HOOKED_OPENXR_FUNCS(CORE_FN, EXT_FN) \
   CORE_FN(xrAcquireSwapchainImage) \
+  CORE_FN(xrAttachSessionActionSets) \
+  CORE_FN(xrCreateAction) \
+  CORE_FN(xrCreateActionSet) \
+  CORE_FN(xrCreateActionSpace) \
   CORE_FN(xrCreateReferenceSpace) \
   CORE_FN(xrCreateSwapchain) \
+  CORE_FN(xrDestroyAction) \
+  CORE_FN(xrDestroyActionSet) \
   CORE_FN(xrDestroySpace) \
   CORE_FN(xrDestroySwapchain) \
   CORE_FN(xrEnumerateInstanceExtensionProperties) \
   CORE_FN(xrEnumerateSwapchainFormats) \
   CORE_FN(xrEnumerateSwapchainImages) \
+  CORE_FN(xrGetActionStatePose) \
   CORE_FN(xrGetInstanceProperties) \
   CORE_FN(xrGetSystemProperties) \
   CORE_FN(xrLocateSpace) \
   CORE_FN(xrReleaseSwapchainImage) \
+  CORE_FN(xrStringToPath) \
+  CORE_FN(xrSuggestInteractionProfileBindings) \
+  CORE_FN(xrSyncActions) \
   CORE_FN(xrWaitSwapchainImage)
 
 namespace OpenKneeboard {

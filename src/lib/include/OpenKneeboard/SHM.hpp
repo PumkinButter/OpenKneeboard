@@ -40,6 +40,9 @@ struct VRLayer {
   VRPose mPose;
   Geometry2D::Size<float> mPhysicalSize;
 
+  VRAttachmentTarget mAttachmentTarget {VRAttachmentTarget::World};
+  VRAttachmentMode mAttachmentMode {VRAttachmentMode::Rigid};
+
   bool mEnableGazeZoom {true};
   VRAnchor mAnchor {VRAnchor::World};
   float mZoomScale = 2.0f;

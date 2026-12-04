@@ -212,6 +212,26 @@ void IndependentVRViewSettingsControl::KneeboardRZ(float value) {
   this->SetViewConfig(view);
 }
 
+int32_t IndependentVRViewSettingsControl::AttachmentTargetIndex() {
+  return static_cast<int32_t>(this->GetViewConfig().mAttachmentTarget);
+}
+
+void IndependentVRViewSettingsControl::AttachmentTargetIndex(int32_t value) {
+  auto view = this->GetViewConfig();
+  view.mAttachmentTarget = static_cast<VRAttachmentTarget>(value);
+  this->SetViewConfig(view);
+}
+
+int32_t IndependentVRViewSettingsControl::AttachmentModeIndex() {
+  return static_cast<int32_t>(this->GetViewConfig().mAttachmentMode);
+}
+
+void IndependentVRViewSettingsControl::AttachmentModeIndex(int32_t value) {
+  auto view = this->GetViewConfig();
+  view.mAttachmentMode = static_cast<VRAttachmentMode>(value);
+  this->SetViewConfig(view);
+}
+
 float IndependentVRViewSettingsControl::KneeboardMaxHeight() {
   return this->GetViewConfig().mMaximumPhysicalSize.mHeight;
 }

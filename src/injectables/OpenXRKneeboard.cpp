@@ -24,6 +24,8 @@
 #include <shims/vulkan/vulkan.h>
 
 #include <memory>
+#include <array>
+#include <cstring>
 #include <string>
 
 #include <loader_interfaces.h>
@@ -133,7 +135,7 @@ OpenXRKneeboard::OpenXRKneeboard(
   XrSession session,
   OpenXRRuntimeID runtimeID,
   const std::shared_ptr<OpenXRNext>& next)
-  : mOpenXR(next) {
+  : mOpenXR(next), mXRInstance(instance), mXRSession(session) {
   dprint("{}", __FUNCTION__);
   OPENKNEEBOARD_TraceLoggingScope("OpenXRKneeboard::OpenXRKneeboard()");
 
@@ -184,6 +186,8 @@ OpenXRKneeboard::OpenXRKneeboard(
 
 OpenXRKneeboard::~OpenXRKneeboard() {
   OPENKNEEBOARD_TraceLoggingScope("OpenXRKneeboard::OpenXRKneeboard()");
+
+  this->ReleaseControllerTracking();
 
   if (mLocalSpace) {
     mOpenXR->xrDestroySpace(mLocalSpace);
@@ -257,8 +261,8 @@ XrResult OpenXRKneeboard::xrEndFrame(
       swapchainDimensions.mHeight);
   }
 
-  const auto hmdPose = this->GetHMDPose(frameEndInfo->displayTime);
-  auto vrLayers = this->GetLayers(frame->mConfig, frame->mLayers, hmdPose);
+  const auto devices = this->GetDevicePoses(frameEndInfo->displayTime);
+  auto vrLayers = this->GetLayers(frame->mConfig, frame->mLayers, devices);
   const auto layerCount =
     (vrLayers.size() + frameEndInfo->layerCount) <= mMaxLayerCount
     ? vrLayers.size()
@@ -436,6 +440,219 @@ XrPosef OpenXRKneeboard::GetXrPosef(const Pose& pose) {
     .position = {p.x, p.y, p.z},
   };
 }
+
+OpenXRKneeboard::DevicePoses OpenXRKneeboard::GetDevicePoses(
+  XrTime displayTime) {
+  DevicePoses ret {
+    .mHMD = this->GetHMDPose(displayTime),
+  };
+
+  auto* oxr = mOpenXR.get();
+  if (!this->InitializeControllerTracking(mXRSession)) {
+    return ret;
+  }
+
+  XrActiveActionSet activeActionSet {
+    .actionSet = mControllers.mActionSet,
+    .subactionPath = XR_NULL_PATH,
+  };
+  XrActionsSyncInfo syncInfo {
+    .type = XR_TYPE_ACTIONS_SYNC_INFO,
+    .countActiveActionSets = 1,
+    .activeActionSets = &activeActionSet,
+  };
+  if (!XR_SUCCEEDED(oxr->xrSyncActions(mXRSession, &syncInfo))) {
+    return ret;
+  }
+
+  ret.mLeftController = this->LocateControllerPose(
+    mControllers.mLeftSpace, displayTime);
+  ret.mRightController = this->LocateControllerPose(
+    mControllers.mRightSpace, displayTime);
+  return ret;
+}
+
+std::optional<OpenXRKneeboard::Pose> OpenXRKneeboard::LocateControllerPose(
+  XrSpace space,
+  XrTime displayTime) {
+  if (!space) {
+    return {};
+  }
+  XrSpaceLocation location {.type = XR_TYPE_SPACE_LOCATION};
+  const auto result = mOpenXR->xrLocateSpace(
+    space, mLocalSpace, displayTime, &location);
+  if (!XR_SUCCEEDED(result)) {
+    return {};
+  }
+  const auto desiredFlags = XR_SPACE_LOCATION_ORIENTATION_VALID_BIT
+    | XR_SPACE_LOCATION_POSITION_VALID_BIT;
+  if ((location.locationFlags & desiredFlags) != desiredFlags) {
+    return {};
+  }
+  const auto& p = location.pose.position;
+  const auto& o = location.pose.orientation;
+  return Pose {
+    .mPosition = {p.x, p.y, p.z},
+    .mOrientation = {o.x, o.y, o.z, o.w},
+  };
+}
+
+bool OpenXRKneeboard::InitializeControllerTracking(XrSession session) {
+  if (mControllers.mInitialized) {
+    return true;
+  }
+  if (mControllers.mFailed) {
+    return false;
+  }
+
+  auto* oxr = mOpenXR.get();
+  const auto fail = [this](const char* what, XrResult result) {
+    dprint.Warning(
+      "OpenXR controller tracking disabled: {} failed with {}",
+      what,
+      xrresult_to_string(result));
+    this->mControllers.mFailed = true;
+    this->ReleaseControllerTracking();
+    return false;
+  };
+
+  XrActionSetCreateInfo actionSetInfo {
+    .type = XR_TYPE_ACTION_SET_CREATE_INFO,
+    .actionSetName = "openkneeboard_tracking",
+    .localizedActionSetName = "OpenKneeboard Tracking",
+    .priority = 0,
+  };
+  if (!XR_SUCCEEDED(
+        oxr->xrCreateActionSet(mXRInstance, &actionSetInfo, &mControllers.mActionSet))) {
+    return fail("xrCreateActionSet", XR_ERROR_VALIDATION_FAILURE);
+  }
+
+  const auto makePath = [this](const char* path, XrPath* out) {
+    return mOpenXR->xrStringToPath(mXRInstance, path, out);
+  };
+
+  const auto createPoseAction = [this, oxr](const char* name, XrPath subactionPath, XrAction* out) {
+    XrActionCreateInfo info {
+      .type = XR_TYPE_ACTION_CREATE_INFO,
+      .actionType = XR_ACTION_TYPE_POSE_INPUT,
+      .countSubactionPaths = 1,
+      .subactionPaths = &subactionPath,
+    };
+    strncpy_s(info.actionName, std::size(info.actionName), name, _TRUNCATE);
+    strncpy_s(
+      info.localizedActionName,
+      std::size(info.localizedActionName),
+      name,
+      _TRUNCATE);
+    return oxr->xrCreateAction(mControllers.mActionSet, &info, out);
+  };
+
+  XrPath leftSubactionPath {}, rightSubactionPath {};
+  if (!XR_SUCCEEDED(makePath("/user/hand/left", &leftSubactionPath))) {
+    return fail("xrStringToPath(left subaction)", XR_ERROR_VALIDATION_FAILURE);
+  }
+  if (!XR_SUCCEEDED(makePath("/user/hand/right", &rightSubactionPath))) {
+    return fail("xrStringToPath(right subaction)", XR_ERROR_VALIDATION_FAILURE);
+  }
+
+  if (!XR_SUCCEEDED(createPoseAction("left_aim", leftSubactionPath, &mControllers.mLeftAction))) {
+    return fail("xrCreateAction(left)", XR_ERROR_VALIDATION_FAILURE);
+  }
+  if (!XR_SUCCEEDED(createPoseAction("right_aim", rightSubactionPath, &mControllers.mRightAction))) {
+    return fail("xrCreateAction(right)", XR_ERROR_VALIDATION_FAILURE);
+  }
+  XrPath leftPath {}, rightPath {};
+  if (!XR_SUCCEEDED(makePath("/user/hand/left/input/aim/pose", &leftPath))) {
+    return fail("xrStringToPath(left)", XR_ERROR_VALIDATION_FAILURE);
+  }
+  if (!XR_SUCCEEDED(makePath("/user/hand/right/input/aim/pose", &rightPath))) {
+    return fail("xrStringToPath(right)", XR_ERROR_VALIDATION_FAILURE);
+  }
+
+  static constexpr std::array<const char*, 5> profiles {
+    "/interaction_profiles/oculus/touch_controller",
+    "/interaction_profiles/htc/vive_controller",
+    "/interaction_profiles/valve/index_controller",
+    "/interaction_profiles/microsoft/motion_controller",
+    "/interaction_profiles/khr/simple_controller",
+  };
+  for (const auto& profile: profiles) {
+    XrPath profilePath {};
+    if (!XR_SUCCEEDED(makePath(profile, &profilePath))) {
+      continue;
+    }
+    std::array<XrActionSuggestedBinding, 2> bindings {{
+      XrActionSuggestedBinding {mControllers.mLeftAction, leftPath},
+      XrActionSuggestedBinding {mControllers.mRightAction, rightPath},
+    }};
+    XrInteractionProfileSuggestedBinding suggested {
+      .type = XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING,
+      .interactionProfile = profilePath,
+      .countSuggestedBindings = static_cast<uint32_t>(bindings.size()),
+      .suggestedBindings = bindings.data(),
+    };
+    // Not fatal: a runtime may not support every profile.
+    oxr->xrSuggestInteractionProfileBindings(mXRInstance, &suggested);
+  }
+
+  XrSessionActionSetsAttachInfo attachInfo {
+    .type = XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO,
+    .countActionSets = 1,
+    .actionSets = &mControllers.mActionSet,
+  };
+  if (!XR_SUCCEEDED(oxr->xrAttachSessionActionSets(session, &attachInfo))) {
+    return fail("xrAttachSessionActionSets", XR_ERROR_VALIDATION_FAILURE);
+  }
+
+  const auto createSpace = [this, session](XrAction action, XrPath subactionPath, XrSpace* out) {
+    XrActionSpaceCreateInfo info {
+      .type = XR_TYPE_ACTION_SPACE_CREATE_INFO,
+      .action = action,
+      .subactionPath = subactionPath,
+      .poseInActionSpace = XR_POSEF_IDENTITY,
+    };
+    return mOpenXR->xrCreateActionSpace(session, &info, out);
+  };
+  if (!XR_SUCCEEDED(createSpace(mControllers.mLeftAction, leftSubactionPath, &mControllers.mLeftSpace))) {
+    return fail("xrCreateActionSpace(left)", XR_ERROR_VALIDATION_FAILURE);
+  }
+  if (!XR_SUCCEEDED(createSpace(mControllers.mRightAction, rightSubactionPath, &mControllers.mRightSpace))) {
+    return fail("xrCreateActionSpace(right)", XR_ERROR_VALIDATION_FAILURE);
+  }
+
+  mControllers.mInitialized = true;
+  dprint("OpenXR controller tracking initialized");
+  return true;
+}
+
+void OpenXRKneeboard::ReleaseControllerTracking() {
+  auto* oxr = mOpenXR.get();
+  if (!oxr) {
+    return;
+  }
+  if (mControllers.mLeftSpace) {
+    oxr->xrDestroySpace(mControllers.mLeftSpace);
+    mControllers.mLeftSpace = nullptr;
+  }
+  if (mControllers.mRightSpace) {
+    oxr->xrDestroySpace(mControllers.mRightSpace);
+    mControllers.mRightSpace = nullptr;
+  }
+  if (mControllers.mLeftAction) {
+    oxr->xrDestroyAction(mControllers.mLeftAction);
+    mControllers.mLeftAction = nullptr;
+  }
+  if (mControllers.mRightAction) {
+    oxr->xrDestroyAction(mControllers.mRightAction);
+    mControllers.mRightAction = nullptr;
+  }
+  if (mControllers.mActionSet) {
+    oxr->xrDestroyActionSet(mControllers.mActionSet);
+    mControllers.mActionSet = nullptr;
+  }
+  mControllers.mInitialized = false;
+}
+
 const SpriteAtlas& OpenXRKneeboard::GetSpriteAtlas(
   const SHM::Frame& frame) noexcept {
   const auto rawCacheKey =
@@ -469,6 +686,17 @@ static const T* findInXrNextChain(XrStructureType type, const void* next) {
     next = base->next;
   }
   return nullptr;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(
+  XrSession session,
+  const XrSessionBeginInfo* beginInfo) noexcept {
+  if (gKneeboard) {
+    // Attach action sets before the session enters the running state,
+    // which is required by the OpenXR spec.
+    gKneeboard->InitializeControllerTracking(session);
+  }
+  return Next()->xrBeginSession(session, beginInfo);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
