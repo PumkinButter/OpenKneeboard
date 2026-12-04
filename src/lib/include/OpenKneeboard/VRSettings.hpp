@@ -52,7 +52,6 @@ enum class VRAttachmentMode : uint32_t {
    * the headset - it does not pitch or roll. The yaw anchor point is always
    * the headset, similar to SteamVR's 'follow' behaviour. */
   YawFollow = 1,
->>>>>>> pumkin/master
 };
 
 /** Position and orientation.
