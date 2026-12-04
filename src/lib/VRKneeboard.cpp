@@ -59,6 +59,17 @@ VRKneeboard::Pose VRKneeboard::GetKneeboardPose(
       break;
     }
     case VRAnchor::LeftController: {
+      if (!leftControllerPose) {
+        this->MaybeRecenter(vr, hmdPose);
+        matrix = localRotation
+          * Matrix::CreateTranslation({
+            pose.mX,
+            pose.mEyeY + *mEyeHeight,
+            pose.mZ,
+          })
+          * mRecenter;
+        break;
+      }
       const auto& c = *leftControllerPose;
       const auto anchor = Matrix::CreateFromQuaternion(c.mOrientation)
         * Matrix::CreateTranslation(c.mPosition);
@@ -67,6 +78,17 @@ VRKneeboard::Pose VRKneeboard::GetKneeboardPose(
       break;
     }
     case VRAnchor::RightController: {
+      if (!rightControllerPose) {
+        this->MaybeRecenter(vr, hmdPose);
+        matrix = localRotation
+          * Matrix::CreateTranslation({
+            pose.mX,
+            pose.mEyeY + *mEyeHeight,
+            pose.mZ,
+          })
+          * mRecenter;
+        break;
+      }
       const auto& c = *rightControllerPose;
       const auto anchor = Matrix::CreateFromQuaternion(c.mOrientation)
         * Matrix::CreateTranslation(c.mPosition);
@@ -163,16 +185,6 @@ std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
   ret.reserve(layers.size());
   for (const auto& layerConfig: layers) {
     if (!layerConfig.mVREnabled) {
-      continue;
-    }
-    if (
-      layerConfig.mVR.mAnchor == VRAnchor::LeftController
-      && !leftControllerPose) {
-      continue;
-    }
-    if (
-      layerConfig.mVR.mAnchor == VRAnchor::RightController
-      && !rightControllerPose) {
       continue;
     }
 
