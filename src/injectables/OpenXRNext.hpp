@@ -26,6 +26,7 @@
 #include <utility>
 
 #define OPENKNEEBOARD_HOOKED_OPENXR_FUNCS(CORE_FN, EXT_FN) \
+  CORE_FN(xrBeginSession) \
   CORE_FN(xrCreateSession) \
   CORE_FN(xrDestroySession) \
   CORE_FN(xrDestroyInstance) \

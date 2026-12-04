@@ -527,12 +527,16 @@ bool OpenXRKneeboard::InitializeControllerTracking(XrSession session) {
     return fail("xrCreateActionSet", XR_ERROR_VALIDATION_FAILURE);
   }
 
-  const auto createPoseAction = [this, oxr](const char* name, XrAction* out) {
+  const auto makePath = [this](const char* path, XrPath* out) {
+    return mOpenXR->xrStringToPath(mXRInstance, path, out);
+  };
+
+  const auto createPoseAction = [this, oxr](const char* name, XrPath subactionPath, XrAction* out) {
     XrActionCreateInfo info {
       .type = XR_TYPE_ACTION_CREATE_INFO,
       .actionType = XR_ACTION_TYPE_POSE_INPUT,
-      .countSubactionPaths = 0,
-      .subactionPaths = nullptr,
+      .countSubactionPaths = 1,
+      .subactionPaths = &subactionPath,
     };
     strncpy_s(info.actionName, std::size(info.actionName), name, _TRUNCATE);
     strncpy_s(
@@ -542,16 +546,21 @@ bool OpenXRKneeboard::InitializeControllerTracking(XrSession session) {
       _TRUNCATE);
     return oxr->xrCreateAction(mControllers.mActionSet, &info, out);
   };
-  if (!XR_SUCCEEDED(createPoseAction("left_aim", &mControllers.mLeftAction))) {
-    return fail("xrCreateAction(left)", XR_ERROR_VALIDATION_FAILURE);
+
+  XrPath leftSubactionPath {}, rightSubactionPath {};
+  if (!XR_SUCCEEDED(makePath("/user/hand/left", &leftSubactionPath))) {
+    return fail("xrStringToPath(left subaction)", XR_ERROR_VALIDATION_FAILURE);
   }
-  if (!XR_SUCCEEDED(createPoseAction("right_aim", &mControllers.mRightAction))) {
-    return fail("xrCreateAction(right)", XR_ERROR_VALIDATION_FAILURE);
+  if (!XR_SUCCEEDED(makePath("/user/hand/right", &rightSubactionPath))) {
+    return fail("xrStringToPath(right subaction)", XR_ERROR_VALIDATION_FAILURE);
   }
 
-  const auto makePath = [this](const char* path, XrPath* out) {
-    return mOpenXR->xrStringToPath(mXRInstance, path, out);
-  };
+  if (!XR_SUCCEEDED(createPoseAction("left_aim", leftSubactionPath, &mControllers.mLeftAction))) {
+    return fail("xrCreateAction(left)", XR_ERROR_VALIDATION_FAILURE);
+  }
+  if (!XR_SUCCEEDED(createPoseAction("right_aim", rightSubactionPath, &mControllers.mRightAction))) {
+    return fail("xrCreateAction(right)", XR_ERROR_VALIDATION_FAILURE);
+  }
   XrPath leftPath {}, rightPath {};
   if (!XR_SUCCEEDED(makePath("/user/hand/left/input/aim/pose", &leftPath))) {
     return fail("xrStringToPath(left)", XR_ERROR_VALIDATION_FAILURE);
@@ -595,19 +604,19 @@ bool OpenXRKneeboard::InitializeControllerTracking(XrSession session) {
     return fail("xrAttachSessionActionSets", XR_ERROR_VALIDATION_FAILURE);
   }
 
-  const auto createSpace = [this, session](XrAction action, XrSpace* out) {
+  const auto createSpace = [this, session](XrAction action, XrPath subactionPath, XrSpace* out) {
     XrActionSpaceCreateInfo info {
       .type = XR_TYPE_ACTION_SPACE_CREATE_INFO,
       .action = action,
-      .subactionPath = XR_NULL_PATH,
+      .subactionPath = subactionPath,
       .poseInActionSpace = XR_POSEF_IDENTITY,
     };
     return mOpenXR->xrCreateActionSpace(session, &info, out);
   };
-  if (!XR_SUCCEEDED(createSpace(mControllers.mLeftAction, &mControllers.mLeftSpace))) {
+  if (!XR_SUCCEEDED(createSpace(mControllers.mLeftAction, leftSubactionPath, &mControllers.mLeftSpace))) {
     return fail("xrCreateActionSpace(left)", XR_ERROR_VALIDATION_FAILURE);
   }
-  if (!XR_SUCCEEDED(createSpace(mControllers.mRightAction, &mControllers.mRightSpace))) {
+  if (!XR_SUCCEEDED(createSpace(mControllers.mRightAction, rightSubactionPath, &mControllers.mRightSpace))) {
     return fail("xrCreateActionSpace(right)", XR_ERROR_VALIDATION_FAILURE);
   }
 
@@ -677,6 +686,17 @@ static const T* findInXrNextChain(XrStructureType type, const void* next) {
     next = base->next;
   }
   return nullptr;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(
+  XrSession session,
+  const XrSessionBeginInfo* beginInfo) noexcept {
+  if (gKneeboard) {
+    // Attach action sets before the session enters the running state,
+    // which is required by the OpenXR spec.
+    gKneeboard->InitializeControllerTracking(session);
+  }
+  return Next()->xrBeginSession(session, beginInfo);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(

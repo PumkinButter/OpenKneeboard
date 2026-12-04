@@ -46,6 +46,10 @@ class OpenXRKneeboard : public VRKneeboard {
 
   XrResult xrEndFrame(XrSession session, const XrFrameEndInfo* frameEndInfo);
 
+  // Public so the xrBeginSession hook can attach action sets before the
+  // session starts running.
+  bool InitializeControllerTracking(XrSession session);
+
  protected:
   virtual XrSwapchain CreateSwapchain(XrSession, const PixelSize&) = 0;
   // Release any buffers, views, caches etc, but do not destroy the swap chain
@@ -94,7 +98,6 @@ class OpenXRKneeboard : public VRKneeboard {
 
   Pose GetHMDPose(XrTime displayTime);
   DevicePoses GetDevicePoses(XrTime displayTime);
-  bool InitializeControllerTracking(XrSession session);
   void ReleaseControllerTracking();
   std::optional<Pose> LocateControllerPose(
     XrSpace space,
