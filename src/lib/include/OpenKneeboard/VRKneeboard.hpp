@@ -25,6 +25,12 @@ class VRKneeboard {
     Quaternion mOrientation {};
   };
 
+  struct DevicePoses {
+    Pose mHMD {};
+    std::optional<Pose> mLeftController {};
+    std::optional<Pose> mRightController {};
+  };
+
   struct RenderParameters {
     Pose mKneeboardPose;
     Vector2 mKneeboardSize;
@@ -38,6 +44,11 @@ class VRKneeboard {
   };
 
  protected:
+  std::vector<Layer> GetLayers(
+    const SHM::Config&,
+    const std::span<const SHM::LayerConfig>&,
+    const DevicePoses&);
+
   std::vector<Layer> GetLayers(
     const SHM::Config&,
     const std::span<const SHM::LayerConfig>&,

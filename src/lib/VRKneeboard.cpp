@@ -140,6 +140,18 @@ void VRKneeboard::Recenter(const VRRenderSettings& vr, const Pose& hmdPose) {
 std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
   const SHM::Config& config,
   const std::span<const SHM::LayerConfig>& layers,
+  const DevicePoses& devices) {
+  return this->GetLayers(
+    config,
+    layers,
+    devices.mHMD,
+    devices.mLeftController,
+    devices.mRightController);
+}
+
+std::vector<VRKneeboard::Layer> VRKneeboard::GetLayers(
+  const SHM::Config& config,
+  const std::span<const SHM::LayerConfig>& layers,
   const Pose& hmdPose,
   const std::optional<Pose>& leftControllerPose,
   const std::optional<Pose>& rightControllerPose) {
