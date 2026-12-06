@@ -443,33 +443,9 @@ XrPosef OpenXRKneeboard::GetXrPosef(const Pose& pose) {
 
 OpenXRKneeboard::DevicePoses OpenXRKneeboard::GetDevicePoses(
   XrTime displayTime) {
-  DevicePoses ret {
+  return DevicePoses {
     .mHMD = this->GetHMDPose(displayTime),
   };
-
-  auto* oxr = mOpenXR.get();
-  if (!this->InitializeControllerTracking(mXRSession)) {
-    return ret;
-  }
-
-  XrActiveActionSet activeActionSet {
-    .actionSet = mControllers.mActionSet,
-    .subactionPath = XR_NULL_PATH,
-  };
-  XrActionsSyncInfo syncInfo {
-    .type = XR_TYPE_ACTIONS_SYNC_INFO,
-    .countActiveActionSets = 1,
-    .activeActionSets = &activeActionSet,
-  };
-  if (!XR_SUCCEEDED(oxr->xrSyncActions(mXRSession, &syncInfo))) {
-    return ret;
-  }
-
-  ret.mLeftController = this->LocateControllerPose(
-    mControllers.mLeftSpace, displayTime);
-  ret.mRightController = this->LocateControllerPose(
-    mControllers.mRightSpace, displayTime);
-  return ret;
 }
 
 std::optional<OpenXRKneeboard::Pose> OpenXRKneeboard::LocateControllerPose(
