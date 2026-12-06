@@ -453,11 +453,11 @@ struct PassiveControllerTracker {
   XrPath mRightAimPath {XR_NULL_PATH};
   std::unordered_set<XrAction> mLeftActions;
   std::unordered_set<XrAction> mRightActions;
-  XrSpace mLeftSpace {XR_NULL_HANDLE};
-  XrSpace mRightSpace {XR_NULL_HANDLE};
+  XrSpace mLeftSpace {};
+  XrSpace mRightSpace {};
 
   void EnsurePaths(XrInstance instance, OpenXRNext* oxr) {
-    if (!oxr || instance == XR_NULL_HANDLE || mLeftSubactionPath != XR_NULL_PATH) {
+    if (!oxr || !instance || mLeftSubactionPath != XR_NULL_PATH) {
       return;
     }
     oxr->xrStringToPath(instance, "/user/hand/left", &mLeftSubactionPath);
@@ -470,14 +470,14 @@ struct PassiveControllerTracker {
 
   void ResetSession() {
     std::scoped_lock lock(mMutex);
-    mLeftSpace = XR_NULL_HANDLE;
-    mRightSpace = XR_NULL_HANDLE;
+    mLeftSpace = {};
+    mRightSpace = {};
   }
 
   void ResetInstance() {
     std::scoped_lock lock(mMutex);
-    mLeftSpace = XR_NULL_HANDLE;
-    mRightSpace = XR_NULL_HANDLE;
+    mLeftSpace = {};
+    mRightSpace = {};
     mLeftActions.clear();
     mRightActions.clear();
     mLeftSubactionPath = XR_NULL_PATH;
@@ -492,8 +492,8 @@ static PassiveControllerTracker gControllerTracker;
 
 OpenXRKneeboard::DevicePoses OpenXRKneeboard::GetDevicePoses(
   XrTime displayTime) {
-  XrSpace leftSpace {XR_NULL_HANDLE};
-  XrSpace rightSpace {XR_NULL_HANDLE};
+  XrSpace leftSpace {};
+  XrSpace rightSpace {};
   {
     std::scoped_lock lock(gControllerTracker.mMutex);
     leftSpace = gControllerTracker.mLeftSpace;
@@ -757,20 +757,20 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(
   const XrActionSpaceCreateInfo* createInfo,
   XrSpace* space) noexcept {
   const auto res = Next()->xrCreateActionSpace(session, createInfo, space);
-  if (XR_SUCCEEDED(res) && createInfo && space && *space != XR_NULL_HANDLE) {
+  if (XR_SUCCEEDED(res) && createInfo && space && *space) {
     std::scoped_lock lock(gControllerTracker.mMutex);
     if (
       (createInfo->subactionPath != XR_NULL_PATH
        && createInfo->subactionPath == gControllerTracker.mLeftSubactionPath)
       || gControllerTracker.mLeftActions.contains(createInfo->action)) {
-      if (gControllerTracker.mLeftSpace == XR_NULL_HANDLE) {
+      if (!gControllerTracker.mLeftSpace) {
         gControllerTracker.mLeftSpace = *space;
       }
     } else if (
       (createInfo->subactionPath != XR_NULL_PATH
        && createInfo->subactionPath == gControllerTracker.mRightSubactionPath)
       || gControllerTracker.mRightActions.contains(createInfo->action)) {
-      if (gControllerTracker.mRightSpace == XR_NULL_HANDLE) {
+      if (!gControllerTracker.mRightSpace) {
         gControllerTracker.mRightSpace = *space;
       }
     }
@@ -782,10 +782,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroySpace(XrSpace space) noexcept {
   {
     std::scoped_lock lock(gControllerTracker.mMutex);
     if (space == gControllerTracker.mLeftSpace) {
-      gControllerTracker.mLeftSpace = XR_NULL_HANDLE;
+      gControllerTracker.mLeftSpace = {};
     }
     if (space == gControllerTracker.mRightSpace) {
-      gControllerTracker.mRightSpace = XR_NULL_HANDLE;
+      gControllerTracker.mRightSpace = {};
     }
   }
   return Next()->xrDestroySpace(space);
