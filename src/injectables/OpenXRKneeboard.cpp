@@ -23,10 +23,12 @@
 
 #include <shims/vulkan/vulkan.h>
 
-#include <memory>
 #include <array>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <unordered_set>
 
 #include <loader_interfaces.h>
 
@@ -441,10 +443,67 @@ XrPosef OpenXRKneeboard::GetXrPosef(const Pose& pose) {
   };
 }
 
+struct PassiveControllerTracker {
+  std::mutex mMutex;
+  XrPath mLeftSubactionPath {XR_NULL_PATH};
+  XrPath mRightSubactionPath {XR_NULL_PATH};
+  XrPath mLeftGripPath {XR_NULL_PATH};
+  XrPath mLeftAimPath {XR_NULL_PATH};
+  XrPath mRightGripPath {XR_NULL_PATH};
+  XrPath mRightAimPath {XR_NULL_PATH};
+  std::unordered_set<XrAction> mLeftActions;
+  std::unordered_set<XrAction> mRightActions;
+  XrSpace mLeftSpace {XR_NULL_HANDLE};
+  XrSpace mRightSpace {XR_NULL_HANDLE};
+
+  void EnsurePaths(XrInstance instance, OpenXRNext* oxr) {
+    if (!oxr || instance == XR_NULL_HANDLE || mLeftSubactionPath != XR_NULL_PATH) {
+      return;
+    }
+    oxr->xrStringToPath(instance, "/user/hand/left", &mLeftSubactionPath);
+    oxr->xrStringToPath(instance, "/user/hand/right", &mRightSubactionPath);
+    oxr->xrStringToPath(instance, "/user/hand/left/input/grip/pose", &mLeftGripPath);
+    oxr->xrStringToPath(instance, "/user/hand/left/input/aim/pose", &mLeftAimPath);
+    oxr->xrStringToPath(instance, "/user/hand/right/input/grip/pose", &mRightGripPath);
+    oxr->xrStringToPath(instance, "/user/hand/right/input/aim/pose", &mRightAimPath);
+  }
+
+  void ResetSession() {
+    std::scoped_lock lock(mMutex);
+    mLeftSpace = XR_NULL_HANDLE;
+    mRightSpace = XR_NULL_HANDLE;
+  }
+
+  void ResetInstance() {
+    std::scoped_lock lock(mMutex);
+    mLeftSpace = XR_NULL_HANDLE;
+    mRightSpace = XR_NULL_HANDLE;
+    mLeftActions.clear();
+    mRightActions.clear();
+    mLeftSubactionPath = XR_NULL_PATH;
+    mRightSubactionPath = XR_NULL_PATH;
+    mLeftGripPath = XR_NULL_PATH;
+    mLeftAimPath = XR_NULL_PATH;
+    mRightGripPath = XR_NULL_PATH;
+    mRightAimPath = XR_NULL_PATH;
+  }
+};
+static PassiveControllerTracker gControllerTracker;
+
 OpenXRKneeboard::DevicePoses OpenXRKneeboard::GetDevicePoses(
   XrTime displayTime) {
+  XrSpace leftSpace {XR_NULL_HANDLE};
+  XrSpace rightSpace {XR_NULL_HANDLE};
+  {
+    std::scoped_lock lock(gControllerTracker.mMutex);
+    leftSpace = gControllerTracker.mLeftSpace;
+    rightSpace = gControllerTracker.mRightSpace;
+  }
+
   return DevicePoses {
     .mHMD = this->GetHMDPose(displayTime),
+    .mLeftController = this->LocateControllerPose(leftSpace, displayTime),
+    .mRightController = this->LocateControllerPose(rightSpace, displayTime),
   };
 }
 
@@ -667,12 +726,69 @@ static const T* findInXrNextChain(XrStructureType type, const void* next) {
 XRAPI_ATTR XrResult XRAPI_CALL xrBeginSession(
   XrSession session,
   const XrSessionBeginInfo* beginInfo) noexcept {
-  if (gKneeboard) {
-    // Attach action sets before the session enters the running state,
-    // which is required by the OpenXR spec.
-    gKneeboard->InitializeControllerTracking(session);
-  }
   return Next()->xrBeginSession(session, beginInfo);
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
+  XrInstance instance,
+  const XrInteractionProfileSuggestedBinding* suggestedBindings) noexcept {
+  if (suggestedBindings && suggestedBindings->suggestedBindings) {
+    std::scoped_lock lock(gControllerTracker.mMutex);
+    gControllerTracker.EnsurePaths(instance, Next().get());
+    for (uint32_t i = 0; i < suggestedBindings->countSuggestedBindings; ++i) {
+      const auto& b = suggestedBindings->suggestedBindings[i];
+      if (
+        b.binding == gControllerTracker.mLeftGripPath
+        || b.binding == gControllerTracker.mLeftAimPath) {
+        gControllerTracker.mLeftActions.insert(b.action);
+      } else if (
+        b.binding == gControllerTracker.mRightGripPath
+        || b.binding == gControllerTracker.mRightAimPath) {
+        gControllerTracker.mRightActions.insert(b.action);
+      }
+    }
+  }
+  return Next()->xrSuggestInteractionProfileBindings(
+    instance, suggestedBindings);
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(
+  XrSession session,
+  const XrActionSpaceCreateInfo* createInfo,
+  XrSpace* space) noexcept {
+  const auto res = Next()->xrCreateActionSpace(session, createInfo, space);
+  if (XR_SUCCEEDED(res) && createInfo && space && *space != XR_NULL_HANDLE) {
+    std::scoped_lock lock(gControllerTracker.mMutex);
+    if (
+      (createInfo->subactionPath != XR_NULL_PATH
+       && createInfo->subactionPath == gControllerTracker.mLeftSubactionPath)
+      || gControllerTracker.mLeftActions.contains(createInfo->action)) {
+      if (gControllerTracker.mLeftSpace == XR_NULL_HANDLE) {
+        gControllerTracker.mLeftSpace = *space;
+      }
+    } else if (
+      (createInfo->subactionPath != XR_NULL_PATH
+       && createInfo->subactionPath == gControllerTracker.mRightSubactionPath)
+      || gControllerTracker.mRightActions.contains(createInfo->action)) {
+      if (gControllerTracker.mRightSpace == XR_NULL_HANDLE) {
+        gControllerTracker.mRightSpace = *space;
+      }
+    }
+  }
+  return res;
+}
+
+XRAPI_ATTR XrResult XRAPI_CALL xrDestroySpace(XrSpace space) noexcept {
+  {
+    std::scoped_lock lock(gControllerTracker.mMutex);
+    if (space == gControllerTracker.mLeftSpace) {
+      gControllerTracker.mLeftSpace = XR_NULL_HANDLE;
+    }
+    if (space == gControllerTracker.mRightSpace) {
+      gControllerTracker.mRightSpace = XR_NULL_HANDLE;
+    }
+  }
+  return Next()->xrDestroySpace(space);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
@@ -868,12 +984,14 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateVulkanDeviceKHR(
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroySession(XrSession session) {
+  gControllerTracker.ResetSession();
   delete gKneeboard;
   gKneeboard = nullptr;
   return Next()->xrDestroySession(session);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance instance) {
+  gControllerTracker.ResetInstance();
   delete gKneeboard;
   gKneeboard = nullptr;
   return Next()->xrDestroyInstance(instance);
