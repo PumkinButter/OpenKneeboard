@@ -61,8 +61,8 @@
         <ComboBoxItem Content="World (Recenter origin)" />
         <ComboBoxItem Content="Headset (HUD / Direct)" />
         <ComboBoxItem Content="Headset (Yaw follow)" />
-        <ComboBoxItem Content="Left controller (SteamVR)" />
-        <ComboBoxItem Content="Right controller (SteamVR)" />
+        <ComboBoxItem Content="Left controller" />
+        <ComboBoxItem Content="Right controller" />
       </ComboBox>
       <TextBlock
         Style="{ThemeResource BodyTextBlockStyle}"
@@ -80,20 +80,6 @@
         same position you will be while playing - otherwise the kneeboard
         will be in a different position every time.
       </TextBlock>
-      <ComboBox
-        Header="Attach to"
-        SelectedIndex="{x:Bind AttachmentTargetIndex}">
-        <ComboBoxItem Content="World (fixed in the play space)" />
-        <ComboBoxItem Content="Headset" />
-        <ComboBoxItem Content="Left controller" />
-        <ComboBoxItem Content="Right controller" />
-      </ComboBox>
-      <ComboBox
-        Header="Attachment mode"
-        SelectedIndex="{x:Bind AttachmentModeIndex}">
-        <ComboBoxItem Content="Rigid (like a HUD)" />
-        <ComboBoxItem Content="Follow headset yaw only" />
-      </ComboBox>
       <Grid ColumnDefinitions="Auto,Auto">
         <Button
           Grid.Column="0"

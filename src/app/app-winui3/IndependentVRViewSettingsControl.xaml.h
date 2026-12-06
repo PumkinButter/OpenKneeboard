@@ -56,10 +56,6 @@ struct IndependentVRViewSettingsControl
   float KneeboardRZ();
   void KneeboardRZ(float value);
 
-  int32_t AttachmentTargetIndex();
-  void AttachmentTargetIndex(int32_t value);
-  int32_t AttachmentModeIndex();
-  void AttachmentModeIndex(int32_t value);
   float KneeboardMaxWidth();
   void KneeboardMaxWidth(float value);
   float KneeboardMaxHeight();

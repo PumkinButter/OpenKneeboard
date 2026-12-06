@@ -18,9 +18,6 @@ namespace OpenKneeboardApp
         Single KneeboardRY;
         Single KneeboardRZ;
 
-        Int32 AttachmentTargetIndex;
-        Int32 AttachmentModeIndex;
-
         Single KneeboardGazeTargetHorizontalScale;
         Single KneeboardGazeTargetVerticalScale;
 
