@@ -23,12 +23,14 @@
 
 #include <shims/vulkan/vulkan.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 #include <loader_interfaces.h>
 
@@ -453,8 +455,8 @@ struct PassiveControllerTracker {
   XrPath mRightAimPath {XR_NULL_PATH};
   std::unordered_set<XrAction> mLeftActions;
   std::unordered_set<XrAction> mRightActions;
-  XrSpace mLeftSpace {};
-  XrSpace mRightSpace {};
+  std::vector<XrSpace> mLeftSpaces;
+  std::vector<XrSpace> mRightSpaces;
 
   void EnsurePaths(XrInstance instance, OpenXRNext* oxr) {
     if (!oxr || !instance || mLeftSubactionPath != XR_NULL_PATH) {
@@ -470,14 +472,14 @@ struct PassiveControllerTracker {
 
   void ResetSession() {
     std::scoped_lock lock(mMutex);
-    mLeftSpace = {};
-    mRightSpace = {};
+    mLeftSpaces.clear();
+    mRightSpaces.clear();
   }
 
   void ResetInstance() {
     std::scoped_lock lock(mMutex);
-    mLeftSpace = {};
-    mRightSpace = {};
+    mLeftSpaces.clear();
+    mRightSpaces.clear();
     mLeftActions.clear();
     mRightActions.clear();
     mLeftSubactionPath = XR_NULL_PATH;
@@ -492,18 +494,28 @@ static PassiveControllerTracker gControllerTracker;
 
 OpenXRKneeboard::DevicePoses OpenXRKneeboard::GetDevicePoses(
   XrTime displayTime) {
-  XrSpace leftSpace {};
-  XrSpace rightSpace {};
+  std::vector<XrSpace> leftSpaces;
+  std::vector<XrSpace> rightSpaces;
   {
     std::scoped_lock lock(gControllerTracker.mMutex);
-    leftSpace = gControllerTracker.mLeftSpace;
-    rightSpace = gControllerTracker.mRightSpace;
+    leftSpaces = gControllerTracker.mLeftSpaces;
+    rightSpaces = gControllerTracker.mRightSpaces;
   }
+
+  const auto locateFirst = [this, displayTime](const std::vector<XrSpace>& spaces)
+    -> std::optional<Pose> {
+    for (const auto& space: spaces) {
+      if (const auto pose = this->LocateControllerPose(space, displayTime)) {
+        return pose;
+      }
+    }
+    return {};
+  };
 
   return DevicePoses {
     .mHMD = this->GetHMDPose(displayTime),
-    .mLeftController = this->LocateControllerPose(leftSpace, displayTime),
-    .mRightController = this->LocateControllerPose(rightSpace, displayTime),
+    .mLeftController = locateFirst(leftSpaces),
+    .mRightController = locateFirst(rightSpaces),
   };
 }
 
@@ -763,16 +775,12 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(
       (createInfo->subactionPath != XR_NULL_PATH
        && createInfo->subactionPath == gControllerTracker.mLeftSubactionPath)
       || gControllerTracker.mLeftActions.contains(createInfo->action)) {
-      if (!gControllerTracker.mLeftSpace) {
-        gControllerTracker.mLeftSpace = *space;
-      }
+      gControllerTracker.mLeftSpaces.push_back(*space);
     } else if (
       (createInfo->subactionPath != XR_NULL_PATH
        && createInfo->subactionPath == gControllerTracker.mRightSubactionPath)
       || gControllerTracker.mRightActions.contains(createInfo->action)) {
-      if (!gControllerTracker.mRightSpace) {
-        gControllerTracker.mRightSpace = *space;
-      }
+      gControllerTracker.mRightSpaces.push_back(*space);
     }
   }
   return res;
@@ -781,12 +789,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroySpace(XrSpace space) noexcept {
   {
     std::scoped_lock lock(gControllerTracker.mMutex);
-    if (space == gControllerTracker.mLeftSpace) {
-      gControllerTracker.mLeftSpace = {};
-    }
-    if (space == gControllerTracker.mRightSpace) {
-      gControllerTracker.mRightSpace = {};
-    }
+    std::erase(gControllerTracker.mLeftSpaces, space);
+    std::erase(gControllerTracker.mRightSpaces, space);
   }
   return Next()->xrDestroySpace(space);
 }
@@ -795,6 +799,10 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(
   XrInstance instance,
   const XrSessionCreateInfo* createInfo,
   XrSession* session) noexcept {
+  {
+    std::scoped_lock lock(gControllerTracker.mMutex);
+    gControllerTracker.EnsurePaths(instance, Next().get());
+  }
   XrInstanceProperties instanceProps {XR_TYPE_INSTANCE_PROPERTIES};
   Next()->xrGetInstanceProperties(instance, &instanceProps);
   gRuntime.mVersion = instanceProps.runtimeVersion;
